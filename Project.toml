@@ -1,0 +1,48 @@
+name = "PicardChebyshevNRHO"
+uuid = "80e38290-7ca8-41ef-87d9-55d5421ffacf"
+version = "0.1.0"
+authors = ["Hamoud Alshammari"]
+
+[deps]
+DoubleFloats = "497a8b3b-efae-58df-a0af-a86822472b78"
+EstimationToolkit = "3fff6bea-05b7-4b28-b451-a885f78558b1"
+HaloKeeping = "13c62657-f6e0-4d6d-a394-5f7a1053a689"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+LiouvilleMixtures = "83a4b697-eae7-4d01-a108-9a09ef22cb60"
+OrbitalMechanics = "250cb768-ee57-4cca-8e52-7aae82f4f625"
+OrdinaryDiffEqVerner = "79d7bb75-1356-48c1-b8c0-6832512096c2"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
+
+[compat]
+Aqua = "0.8"
+DoubleFloats = "1.4, 2"
+EstimationToolkit = "0.9"
+ForwardDiff = "0.10, 1"
+HaloKeeping = "0.1"
+LinearAlgebra = "1"
+LiouvilleMixtures = "0.1"
+OrbitalMechanics = "1"
+OrdinaryDiffEqVerner = "1, 2"
+SciMLBase = "2, 3"
+StaticArrays = "1"
+Test = "1"
+julia = "1.10"
+
+[sources]
+# The owner's unregistered packages, pinned to commits. HaloKeeping supplies
+# the 9:2 NRHO reference orbit, units and the published navigation and process
+# noise levels; the other three are its dependencies, listed so that their
+# pinned commits resolve.
+EstimationToolkit = {rev = "9337396d8034c75684d0236fb3e1b06d8c138b9d", url = "https://github.com/OrbitAR7/EstimationToolkit.jl"}
+HaloKeeping = {rev = "1fa685c67705002f2ea58c53bf8706b9048d0ac6", url = "https://github.com/OrbitAR7/HaloKeeping.jl"}
+LiouvilleMixtures = {rev = "fdb1b231c98a9b47cf2e421f73f470b4c7645274", url = "https://github.com/OrbitAR7/LiouvilleMixtures.jl"}
+OrbitalMechanics = {rev = "98a43ae50553149c8d9322e7768f2193ee23c4d2", url = "https://github.com/OrbitAR7/orbital-mechanics-jl"}
+
+[extras]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Aqua", "ForwardDiff", "Test"]
