@@ -98,7 +98,8 @@ sec. VIII.2):
 On the level set p_t = −H(z₀) the second term vanishes and the flow is the
 CR3BP flow with dt = g ds. Gauss-Legendre steps of fixed length in s are
 symplectic maps of the 8-dimensional extended space with structure
-J_e = diag(J₆, [0 1; −1 0]); the tests check ΨᵀJ_eΨ = J_e to 1e-12.
+J_e = diag(J₆, [0 1; −1 0]); the tests check that the scaled defect
+‖ΨᵀJ_eΨ − J_e‖/‖Ψ‖² is below 1e-14 for α = 1, 1.5 and 2.
 
 The Jacobian (written out in `PoincareField`, tested against ForwardDiff and
 against the Hamiltonian property that J_e ∂F is symmetric) uses the Hessian

@@ -150,8 +150,9 @@ the columns with respect to the canonical initial state are
 `Ψ₆[1:6, :] − (z'/g) Ψ₆[7, :]`, mapped to `[r; v]` by `T⁻¹ (·) T` with `T` from
 [`canonical_transform`](@ref).
 
-`extended_defect` holds `‖ΨᵀJₑΨ − Jₑ‖₂` of each interval, with `Jₑ` from
-[`extended_symplectic_form`](@ref): the structure the method preserves exactly.
+`extended_defect` holds the scaled defect `‖ΨᵀJₑΨ − Jₑ‖₂ / ‖Ψ‖₂²` of each
+interval, with `Jₑ` from [`extended_symplectic_form`](@ref): the structure the
+method preserves exactly, to round-off.
 The fixed-time STM is not exactly symplectic, because the projection uses the
 vector field at the end point rather than the derivative of the numerical map
 (Hairer et al. 2006, sec. VIII.2).
@@ -204,7 +205,7 @@ function gl_poincare_propagate(field::PoincareField, x0::SVector{6,T}, t_out::Ab
         x = Tinv * SVector{6,T}(ntuple(i -> z[i], 6))
         push!(xs, x)
         push!(steps, Tinv * Φc * Tc)
-        push!(defects, Float64(opnorm(Float64.(Matrix(Ψ' * Je * Ψ - Je)))))
+        push!(defects, scaled_symplectic_defect(Ψ, Je))
         t0 = T(tk)
     end
     return Propagation(t_out, xs, steps, evals, iters, nsteps), defects

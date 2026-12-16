@@ -72,16 +72,29 @@ end
         Φfd = hcat([(prop(X0 + h * I[1:6, j]) - prop(X0 - h * I[1:6, j])) / 2h for j in 1:6]...)
         @test opnorm(Φfd - cold.stms[1]) / opnorm(cold.stms[1]) < 1e-7
     end
+    @testset "Sundman exponents other than 1" begin
+        # dt = r₂^α ds with α = 1.5 and 2: same accuracy with suitable segments,
+        # and the extended-space Gauss-Legendre map stays symplectic
+        for α in (1.5, 2.0)
+            sfα = SundmanField(CASE.μ, α)
+            Sα = sundman_period(sfα, X0, T92)
+            p = mcpi_sundman_propagate(sfα, X0, TOUT, Sα / 20, ChebyshevNodes(30))
+            check_accuracy(p)
+            g, ext = gl_poincare_propagate(PoincareField(CASE.μ, α), X0, [T92], Sα / 40, GaussLegendre(8))
+            @test norm(g.states[1] - XT[1]) < 1e-12
+            @test all(<(1e-14), ext)
+        end
+    end
     @testset "Gauss-Legendre with the Poincaré time transformation" begin
         S = sundman_period(sf, X0, T92)
         p, ext = gl_poincare_propagate(PoincareField(CASE.μ), X0, TOUT, S / 40, GaussLegendre(8))
         check_accuracy(p; stm = 1e-12)
-        @test all(<(1e-12), ext)                     # symplectic in the extended space
+        @test all(<(1e-14), ext)          # scaled defect: symplectic in the extended space to round-off
         @test scaled_symplectic_defect(p.step_stms[1]) < 1e-13
         # with a lower order the extended map stays symplectic while the
         # fixed-time STM picks up a defect, still well below its own error
         p4, ext4 = gl_poincare_propagate(PoincareField(CASE.μ), X0, [T92], S / 40, GaussLegendre(4))
-        @test all(<(1e-12), ext4)
+        @test all(<(1e-14), ext4)
         @test scaled_symplectic_defect(p4.stms[1]) > 1e-13
         @test relΦ(p4, 1) > 10 * scaled_symplectic_defect(p4.stms[1])
     end

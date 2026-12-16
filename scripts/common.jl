@@ -88,28 +88,38 @@ end
 vern9_config(tol) = Config("Vern9", @sprintf("Vern9 tol %.0e", tol), Dict(:tol => tol),
                            (x0, tout) -> vern9_propagate(x0, tout, MU; tol))
 
-gl_config(s, K) = Config("Gauss-Legendre $(s) (Sundman time)", "GL$s $K steps/rev",
-                         Dict(:stages => s, :K => K),
-                         (x0, tout) -> gl_poincare_propagate(POINCARE, x0, tout, S_REV / K, GaussLegendre(s))[1])
+# Sundman exponent α in dt = r₂^α ds: 1 in the main studies, swept in
+# sundman_exponent.jl. Sundman period and segment schedules per α, on the
+# reference orbit.
+const S_REVS = Dict{Float64,Float64}(1.0 => S_REV)
+sundman_period_of(α) = get!(() -> sundman_period(SundmanField(MU, α), X_REF, PERIOD), S_REVS, Float64(α))
+_αlabel(α) = α == 1 ? "" : @sprintf(" α=%.1f", α)
 
-const SCHEDULES = Dict{Int,Vector{Float64}}()
-sundman_schedule(K) = get!(() -> sundman_boundaries(SUNDMAN, X_REF, PERIOD, K) ./ PERIOD, SCHEDULES, K)
+gl_config(s, K; α = 1.0) = Config("Gauss-Legendre $(s) (Sundman time)", "GL$s $K steps/rev" * _αlabel(α),
+                                  Dict(:stages => s, :K => K, :alpha => α),
+                                  (x0, tout) -> gl_poincare_propagate(PoincareField(MU, α), x0, tout,
+                                                                      sundman_period_of(α) / K, GaussLegendre(s))[1])
 
-function mcpi_config(kind::Symbol, K, N; tol = 1e-14, warm = false)
+const SCHEDULES = Dict{Tuple{Int,Float64},Vector{Float64}}()
+sundman_schedule(K, α = 1.0) =
+    get!(() -> sundman_boundaries(SundmanField(MU, α), X_REF, PERIOD, K) ./ PERIOD, SCHEDULES, (K, Float64(α)))
+
+function mcpi_config(kind::Symbol, K, N; tol = 1e-14, warm = false, α = 1.0)
     nodes = ChebyshevNodes(N)
     w = warm ? " warm" : ""
-    label = @sprintf("K=%d N=%d tol=%.0e%s", K, N, tol, w)
-    params = Dict{Symbol,Any}(:K => K, :N => N, :tol => tol, :warm => warm)
+    label = @sprintf("K=%d N=%d tol=%.0e%s", K, N, tol, w) * _αlabel(α)
+    params = Dict{Symbol,Any}(:K => K, :N => N, :tol => tol, :warm => warm, :alpha => α)
     if kind === :uniform
         sched = collect(range(0, 1, length = K + 1))
         return Config("MCPI (uniform segments)", label, params,
                       (x0, tout) -> mcpi_propagate(CR3BPField(MU), x0, tout, sched, nodes; warm, tol))
     elseif kind === :spaced
         return Config("MCPI (Sundman-spaced segments)", label, params,
-                      (x0, tout) -> mcpi_propagate(CR3BPField(MU), x0, tout, sundman_schedule(K), nodes; warm, tol))
+                      (x0, tout) -> mcpi_propagate(CR3BPField(MU), x0, tout, sundman_schedule(K, α), nodes; warm, tol))
     elseif kind === :transformed
+        sf = SundmanField(MU, α)
         return Config("MCPI (Sundman time)", label, params,
-                      (x0, tout) -> mcpi_sundman_propagate(SUNDMAN, x0, tout, S_REV / K, nodes; warm, tol))
+                      (x0, tout) -> mcpi_sundman_propagate(sf, x0, tout, sundman_period_of(α) / K, nodes; warm, tol))
     end
     throw(ArgumentError("unknown MCPI kind $kind"))
 end
@@ -157,6 +167,54 @@ function reference_covariance(arc::Symbol, tr::Propagation)
     Q = process_noise(CASE, starts)
     return Q, propagate_covariance(tr.step_stms, CASE.P0, Q)
 end
+
+# ----------------------------------------------------------------------------
+# sweeps
+# ----------------------------------------------------------------------------
+
+"""
+    sweep(cs, arc, nrev, file, script)
+
+Run every configuration in `cs` from the start of `arc` over `nrev`
+revolutions and write one CSV row per configuration to `file`: cost, errors
+at the first and last revolution against the Double64 reference, and the
+status (a non-converging iteration is recorded as a failed run).
+"""
+function sweep(cs::Vector{Config}, arc::Symbol, NREV::Integer, file::AbstractString, script::AbstractString)
+    t0 = time()
+    x0 = initial_state(arc)
+    tr = truth(arc, NREV)
+    _, Pt = reference_covariance(arc, tr)
+    tout = PERIOD .* (1:NREV)
+    header = ["family", "label", "stages", "K", "N", "tol", "warm", "status", "evals_per_rev", "depth_per_rev",
+              "wall_s_per_rev", "iters_per_segment",
+              "pos_km_rev1", "stm_rev1", "defect_rev1", "pos_km_rev10", "vel_mm_s_rev10", "stm_rev10",
+              "defect_rev10", "max_step_defect", "mahalanobis_rev10", "alpha"]
+    rows = Vector{Any}[]
+    for (i, c) in enumerate(cs)
+        P = c.params
+        base = Any[c.family, c.label, get(P, :stages, ""), get(P, :K, ""), get(P, :N, ""),
+                   get(P, :tol, ""), get(P, :warm, "")]
+        try
+            p, wall = timed(c, x0, tout)
+            e1 = errors(p, tr, 1, Pt[1])
+            e10 = errors(p, tr, NREV, Pt[NREV])
+            maxdef = maximum(scaled_symplectic_defect, p.step_stms)
+            push!(rows, vcat(base, Any["ok", p.evaluations / NREV, depth(c, p) / NREV, wall / NREV,
+                                       p.iterations / p.segments,
+                                       e1.pos_km, e1.step_stm, e1.step_defect, e10.pos_km, e10.vel_mm_s,
+                                       e10.stm, e10.defect, maxdef, e10.mahalanobis, get(P, :alpha, "")]))
+            @printf("[%3d/%3d] %-32s %-34s %8.0f evals/rev  stm1 %.1e\n", i, length(cs), c.family, c.label,
+                    p.evaluations / NREV, e1.step_stm)
+        catch err
+            msg = replace(first(split(sprint(showerror, err), '\n')), "," => ";")
+            push!(rows, vcat(base, Any["failed: " * msg], fill("", 13), Any[get(P, :alpha, "")]))
+            @printf("[%3d/%3d] %-32s %-34s FAILED %s\n", i, length(cs), c.family, c.label, msg[1:min(end, 60)])
+        end
+    end
+    write_csv(file, header, rows; comment = provenance(script, time() - t0) * "# arc: $arc\n")
+end
+
 
 # ----------------------------------------------------------------------------
 # timing, provenance, CSV
