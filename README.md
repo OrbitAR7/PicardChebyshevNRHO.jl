@@ -241,8 +241,11 @@ round-off floor that the instability sets after about 15 revolutions.
   against ForwardDiff; the CR3BP structure matrix against
   LiouvilleMixtures.jl; H = −C/2 against OrbitalMechanics.jl's Jacobi
   constant.
-- Iterations that do not converge raise an error. None of the 494 sweep runs
-  failed, including the segments of 1/6 of a revolution.
+- Iterations that do not converge raise an error. None of the 494 runs of the
+  main sweeps failed, including the segments of 1/6 of a revolution. In the
+  exponent sweep 66 of 570 runs failed, all with long segments or steps: α = 2
+  with 10 or fewer segments (or 12 Gauss-Legendre steps) per revolution, and
+  Sundman-spaced segments with 4 per revolution.
 
 ## Gaps
 
